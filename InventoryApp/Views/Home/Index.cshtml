@@ -1,0 +1,161 @@
+﻿@{
+    ViewData["Title"] = "Gestión de Pedidos";
+}
+
+<h2 class="mb-3">Gestión de Pedidos</h2>
+
+<!-- 🔹 FORMULARIO PARA CREAR PEDIDO -->
+<section class="mb-4">
+    <h4>Crear nuevo pedido</h4>
+    <div>
+        <label>Estado inicial:</label>
+        <select id="estado">
+            <option value="Pendiente">Pendiente</option>
+            <option value="Aprobado">Aprobado</option>
+            <option value="Rechazado">Rechazado</option>
+            <option value="Cancelado">Cancelado</option>
+        </select>
+    </div>
+
+    <div id="productos-container" class="mt-2">
+        <h5>Productos:</h5>
+        <div class="producto-row">
+            <label>ID Producto:</label>
+            <input type="number" class="producto-id" placeholder="1" min="1" />
+            <label>Cantidad:</label>
+            <input type="number" class="producto-cantidad" placeholder="1" min="1" />
+            <label>Precio Unitario:</label>
+            <input type="number" class="producto-precio" placeholder="0.00" step="0.01" min="0" />
+        </div>
+    </div>
+
+    <button id="add-product" class="btn btn-sm btn-outline-secondary mt-2">+ Agregar producto</button>
+    <button id="create-order" class="btn btn-primary mt-2">Crear Pedido</button>
+</section>
+
+<hr />
+
+<!-- 🔹 LISTA DE PEDIDOS -->
+<section>
+    <h4>Pedidos registrados</h4>
+    <button id="load-orders" class="btn btn-success mb-2">Cargar pedidos</button>
+
+    <table border="1" cellpadding="6" id="tblPedidos" style="border-collapse: collapse; width: 100%;">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Fecha</th>
+                <th>Estado</th>
+                <th>Detalles</th>
+                <th>Cambiar estado</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+</section>
+
+<script>
+    const apiUrl = '/api/pedidos';
+
+    // 🔹 Cargar pedidos existentes
+    async function loadOrders() {
+        const res = await fetch(apiUrl);
+        const pedidos = await res.json();
+
+        const tbody = document.querySelector('#tblPedidos tbody');
+        tbody.innerHTML = pedidos.map(p => `
+            <tr>
+                <td>${p.id}</td>
+                <td>${new Date(p.fecha).toLocaleString()}</td>
+                <td><strong>${p.estado}</strong></td>
+                <td>
+                    <ul>
+                        ${p.detalles.map(d => `
+                            <li>Producto ${d.productoId} — Cant: ${d.cantidad} — $${d.precioUnitario.toFixed(2)}</li>
+                        `).join('')}
+                    </ul>
+                </td>
+                <td>
+                    <select class="estadoSelect" data-id="${p.id}">
+                        <option value="">-- Cambiar estado --</option>
+                        <option value="Aprobado">Aprobado</option>
+                        <option value="Rechazado">Rechazado</option>
+                        <option value="Cancelado">Cancelado</option>
+                    </select>
+                </td>
+            </tr>
+        `).join('');
+
+        // Vincular eventos de cambio de estado
+        document.querySelectorAll('.estadoSelect').forEach(sel => {
+            sel.addEventListener('change', async e => {
+                const id = e.target.dataset.id;
+                const estado = e.target.value;
+                if (!estado) return;
+                await fetch(`${apiUrl}/${id}/estado`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(estado)
+                });
+                alert(`Estado del pedido ${id} cambiado a "${estado}"`);
+                loadOrders();
+            });
+        });
+    }
+
+    // 🔹 Agregar nuevo campo de producto
+    document.getElementById('add-product').addEventListener('click', () => {
+        const container = document.getElementById('productos-container');
+        const div = document.createElement('div');
+        div.classList.add('producto-row');
+        div.innerHTML = `
+            <label>ID Producto:</label>
+            <input type="number" class="producto-id" placeholder="1" min="1" />
+            <label>Cantidad:</label>
+            <input type="number" class="producto-cantidad" placeholder="1" min="1" />
+            <label>Precio Unitario:</label>
+            <input type="number" class="producto-precio" placeholder="0.00" step="0.01" min="0" />
+        `;
+        container.appendChild(div);
+    });
+
+    // 🔹 Crear nuevo pedido
+    document.getElementById('create-order').addEventListener('click', async () => {
+        const estado = document.getElementById('estado').value;
+        const productos = Array.from(document.querySelectorAll('.producto-row')).map(row => ({
+            productoId: parseInt(row.querySelector('.producto-id').value),
+            cantidad: parseInt(row.querySelector('.producto-cantidad').value),
+            precioUnitario: parseFloat(row.querySelector('.producto-precio').value)
+        }));
+
+        // Validar antes de enviar
+        if (productos.some(p => !p.productoId || !p.cantidad || !p.precioUnitario)) {
+            alert('Debes completar todos los campos de producto.');
+            return;
+        }
+
+        const pedido = {
+            fecha: new Date().toISOString(),
+            estado: estado,
+            detalles: productos
+        };
+
+        const res = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(pedido)
+        });
+
+        if (res.ok) {
+            alert('Pedido creado exitosamente ✅');
+            loadOrders();
+        } else {
+            const error = await res.json();
+            console.error(error);
+            alert('❌ Error al crear el pedido. Revisa la consola.');
+        }
+    });
+
+    // Inicializar tabla
+    document.getElementById('load-orders').addEventListener('click', loadOrders);
+</script>
